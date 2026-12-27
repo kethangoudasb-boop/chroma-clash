@@ -143,3 +143,27 @@ td, th { text-align: left; padding: .35rem .2rem; border-bottom: 1px solid var(-
 }
 .calm *, .calm *::before { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* table glow follows the active color */
+body::after { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .5s, background .5s; }
+body[data-color=red]::after, body[data-color=yellow]::after, body[data-color=green]::after, body[data-color=blue]::after { opacity: 1; background: radial-gradient(70vw 45vh at 50% 45%, var(--glow), transparent); }
+body[data-color=red] { --glow: #ff4d6d40; } body[data-color=yellow] { --glow: #ffb62735; }
+body[data-color=green] { --glow: #17c3a238; } body[data-color=blue] { --glow: #4d7cff45; }
+
+/* the whole match fits one screen: players on top, hand by your thumb */
+.game { display: flex; flex-direction: column; min-height: calc(100dvh - 4.2rem); }
+.mid { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+.game > p { margin-bottom: env(safe-area-inset-bottom); }
+.table .card { --w: clamp(92px, 27vw, 120px); }
+.deck:not(:disabled) { animation: breathe 1.3s ease-in-out infinite; }
+.hand { padding-top: 2rem; }
+.hand .card { --w: 76px; margin-right: -18px; transition: transform .22s cubic-bezier(.2,.9,.3,1.4), filter .2s; }
+.hand .card.can:active { transform: translateY(-30px) scale(1.12); }
+button:active:not(:disabled):not(.card) { transform: scale(.94); }
+.reacts { display: flex; justify-content: center; gap: .3rem; }
+.reacts button { background: none; border: 0; font-size: 1.5rem; padding: .25rem .4rem; }
+.splash { position: absolute; left: 0; right: 0; top: 36%; text-align: center; font-size: clamp(3rem, 17vw, 7rem); font-weight: 900; -webkit-text-stroke: 2px #fff; text-shadow: 0 8px 30px #000; animation: splash .9s ease both; }
+.bubble { position: absolute; font-size: 3rem; translate: -50% -50%; animation: bubble 1.6s ease-out both; }
+@keyframes breathe { 50% { scale: 1.07; box-shadow: 0 0 28px #fff8; } }
+@keyframes splash { 0% { scale: .2; opacity: 0; rotate: -12deg; } 25% { scale: 1.15; opacity: 1; rotate: 3deg; } 75% { scale: 1; opacity: 1; } 100% { scale: 1.4; opacity: 0; } }
+@keyframes bubble { 0% { scale: .2; } 20% { scale: 1.3; } 80% { opacity: 1; } 100% { transform: translateY(-70px); opacity: 0; } }

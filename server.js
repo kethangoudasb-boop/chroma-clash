@@ -19,6 +19,7 @@ const MAX_ROOMS = 2000;
 const AVATARS = ['🦊', '🐼', '🐸', '🐙', '🦁', '🐯', '🐨', '🦄', '🐲', '🦉', '🐧', '🤖'];
 const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dash', 'Echo', 'Fizz', 'Gizmo', 'Hex', 'Iris', 'Juno'];
 const LEVELS = ['easy', 'medium', 'hard'];
+const REACTIONS = ['😂', '😱', '😈', '👏', '😭', '🔥'];
 
 const rooms = new Map();    // code -> room
 const sessions = new Map(); // secret token -> { code, id }
@@ -256,6 +257,12 @@ function handle(socket, msg) {
   if (!me) return socket.send({ t: 'left', reason: 'That room no longer exists.' });
   const host = () => { if (me.id !== room.hostId) fail('Only the host can do that.'); };
   const lobby = () => { if (room.game) fail('The match has already started.'); };
+
+  if (msg.t === 'react') {
+    if (!REACTIONS.includes(msg.emoji) || Date.now() - (me.lastReact || 0) < 1200) return;
+    me.lastReact = Date.now();
+    return humans(room).forEach(m => send(m, { t: 'react', id: me.id, emoji: msg.emoji }));
+  }
 
   switch (msg.t) {
     case 'settings':

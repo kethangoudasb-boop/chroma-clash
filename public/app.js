@@ -9,7 +9,7 @@ const SHAPE = { red: '●', yellow: '▲', green: '■', blue: '◆', wild: '★
 // ---------- storage (safe when blocked) ----------
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('cc_' + k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem('cc_' + k, JSON.stringify(v)); } catch { /* private mode */ } };
-const prefs = load('prefs', { name: '', avatar: AVATARS[0], muted: false, calm: false, level: 'medium' });
+const prefs = load('prefs', { name: '', avatar: AVATARS[0], muted: false, calm: false, level: 'medium', confirm: false });
 let token = load('token', null);
 if (!token) {
   token = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -78,6 +78,7 @@ function onMessage(msg) {
   } else if (msg.t === 'state') onState(msg);
   else if (msg.t === 'left') { state = null; modal.close(); toast(msg.reason); render(); }
   else if (msg.t === 'error') toast(msg.message);
+  else if (msg.t === 'react') bubble(msg.id, msg.emoji);
   else if (msg.t === 'replaced') replaced = true;
 }
 
@@ -115,8 +116,11 @@ function onState(msg) {
   if (mine && !wasTurn) { tone(SOUNDS.turn, 0.12, 'sine'); navigator.vibrate?.(60); }
   if (!mine) { if (modal.dataset.kind === 'pick') modal.close(); }
   wasTurn = mine;
+  const old = positions();
   render();
+  glide(old);
   if (from) fly(play.card, from);
+  effects(events, msg.you);
   if (g.phase === 'over') gameOver();
   else if (mine && g.phase === 'roulette' && !modal.open) {
     pickColor('Color Roulette: pick a color. You draw until it appears.', color => move({ type: 'roulette', color }), false);
@@ -138,6 +142,61 @@ function fly(card, from) {
   c.getBoundingClientRect();
   c.style.transform = `translate(${to.left}px, ${to.top}px)`;
   setTimeout(() => c.remove(), 380);
+}
+
+const positions = () => new Map([...app.querySelectorAll('.hand .card')].map(c => [c.dataset.id, c.getBoundingClientRect().left]));
+function glide(old) {
+  if (prefs.calm) return;
+  let fresh = 0;
+  const deck = $('.deck')?.getBoundingClientRect();
+  app.querySelectorAll('.hand .card').forEach(c => {
+    const now = c.getBoundingClientRect();
+    const was = old.get(c.dataset.id);
+    if (was !== undefined) {
+      if (Math.abs(was - now.left) > 1) c.animate([{ translate: `${was - now.left}px 0` }, { translate: '0 0' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    } else if (deck) {
+      c.animate([{ translate: `${deck.left - now.left}px ${deck.top - now.top}px`, scale: .6, opacity: 0 }, { translate: '0 0', scale: 1, opacity: 1 }],
+        { duration: 420, delay: Math.min(fresh++, 10) * 70, easing: 'cubic-bezier(.2,.9,.3,1.2)', fill: 'backwards' });
+    }
+  });
+}
+
+function splash(text, color) {
+  const el = document.createElement('div');
+  el.className = 'splash';
+  el.textContent = text;
+  el.style.color = `var(--${color || 'yellow'})`;
+  $('#fx').append(el);
+  setTimeout(() => el.remove(), 900);
+}
+function effects(events, you) {
+  if (prefs.calm) return;
+  const BIG = { draw2: '+2', draw4: '+4', wild4: '+4', rev4: '+4', draw6: '+6', draw10: '+10', skip: 'SKIP!', skipAll: 'SKIP ALL!', reverse: 'REVERSE!', discardAll: 'DUMP!', roulette: 'ROULETTE!' };
+  for (const e of events) {
+    if (e.type === 'play' && BIG[e.card.value]) splash(BIG[e.card.value], state.game.color);
+    if (e.type === 'uno') splash('LAST CARD!');
+    if (e.type === 'catch') splash('CAUGHT!', 'red');
+    if (e.type === 'swap') splash('SWAP!', 'green');
+    if (e.type === 'rotate') splash('PASS IT ON!', 'blue');
+    if (e.type === 'elim') splash('OUT!', 'red');
+    if (e.type === 'draw' && e.count >= 4) {
+      app.animate([0, -9, 8, -6, 4, 0].map(x => ({ transform: `translateX(${x}px)` })), 380);
+      if (e.player === you) navigator.vibrate?.([80, 40, 80]);
+    }
+  }
+}
+function bubble(id, emoji) {
+  const at = id === state?.you ? $('.hand') : $(`[data-p="${CSS.escape(id)}"]`);
+  if (!at) return;
+  const box = at.getBoundingClientRect();
+  const el = document.createElement('div');
+  el.className = 'bubble';
+  el.textContent = emoji;
+  el.style.left = `${box.left + box.width / 2}px`;
+  el.style.top = `${box.top + (id === state.you ? 0 : box.height / 2)}px`;
+  $('#fx').append(el);
+  tone([700, 900]);
+  setTimeout(() => el.remove(), 1600);
 }
 
 function record(g, you) {
@@ -200,6 +259,7 @@ function render() {
 
 function renderMenu() {
   lastGame = null;
+  document.body.dataset.color = '';
   const demo = [['red', '7'], ['yellow', 'reverse'], ['wild', 'wild'], ['green', 'draw2'], ['blue', 'skip']];
   app.innerHTML = `<section class="hero"><h1>CHROMA <em>CLASH</em></h1>
     <p class="dim">The color-matching card battle for 2–10 players</p>
@@ -226,6 +286,7 @@ function renderLobby() {
     ${host && m.id !== you ? `<button class="icon danger" data-act="kick" data-id="${m.id}" aria-label="Kick ${esc(m.name)}">✕</button>` : ''}</div>`).join('')
     + Array.from({ length: room.limit - room.members.length }, () => '<div class="seat empty">Waiting for a player…</div>').join('');
   const fill = $('#fill')?.checked;
+  document.body.dataset.color = '';
   const entering = !app.querySelector('.lobby');
   app.innerHTML = `<div class="lobby ${entering ? 'enter' : ''}">
     <section class="panel stack" style="text-align:center">
@@ -271,7 +332,8 @@ function renderGame() {
   const changedTop = app.dataset.top !== String(g.top.id);
   app.dataset.top = g.top.id;
 
-  app.innerHTML = `<div class="opponents">${others.map(p => {
+  document.body.dataset.color = g.color ?? '';
+  app.innerHTML = `<div class="game"><div class="opponents">${others.map(p => {
     const m = member(p.id);
     return `<div class="opp ${p.id === g.turn ? 'turn' : ''} ${p.out ? 'out' : ''}" data-p="${p.id}">
       <span class="avatar">${m?.avatar ?? '👋'}</span><div class="name">${esc(p.name)}</div>
@@ -280,7 +342,7 @@ function renderGame() {
       ${room.hostId === you && m && !m.bot && g.phase !== 'over' ? `<button class="icon danger" data-act="kick" data-id="${p.id}" aria-label="Kick">✕</button>` : ''}</div>`;
   }).join('')}</div>
   <div class="status ${mine ? 'mine' : ''}" aria-live="polite">${esc(status)}</div>
-  <div class="table">
+  <div class="mid"><div class="table">
     <button class="card back deck" data-act="draw" aria-label="Draw pile" ${mine && g.phase === 'play' ? '' : 'disabled'}><b class="small">DRAW</b></button>
     ${cardHTML(g.top, 'pile' + (changedTop ? ' pop' : ''))}
   </div>
@@ -292,6 +354,8 @@ function renderGame() {
     ${g.stack ? `<span class="pill warn">+${g.stack} stacked</span>` : ''}
   </div>
   <div class="feed">${g.events.slice(-3).map(e => `<div>${esc(e.text)}</div>`).join('')}</div>
+  </div>
+  <div class="reacts">${['😂', '😱', '😈', '👏', '😭', '🔥'].map(e => `<button data-act="react" data-val="${e}" aria-label="React ${e}">${e}</button>`).join('')}</div>
   <div class="actions">
     ${g.phase === 'drawn' && mine && g.mode === 'classic' ? '<button data-act="pass">Pass</button>' : ''}
     <button class="uno ${canUno ? 'ready' : ''}" data-act="uno" ${canUno ? '' : 'disabled'}>LAST CARD!</button>
@@ -302,10 +366,10 @@ function renderGame() {
   </div>
   <div class="hand">${g.hand.slice().sort(sortCards).map(c => {
     const can = g.playable.includes(c.id);
-    const cls = [can ? 'can' : mine ? 'no' : '', selected === c.id ? 'sel' : '', seen.has(c.id) ? '' : 'new'].join(' ');
+    const cls = [can ? 'can' : mine ? 'no' : '', selected === c.id ? 'sel' : '', ''].join(' ');
     return cardHTML(c, cls, 'button').replace('<button', `<button data-act="card"`);
   }).join('')}</div>
-  <p class="dim" style="text-align:center">${g.hand.length} card${g.hand.length === 1 ? '' : 's'} in your hand${g.mode === 'nomercy' ? ' · out at 25' : ''}</p>`;
+  <p class="dim" style="text-align:center">${g.hand.length} card${g.hand.length === 1 ? '' : 's'} in your hand${g.mode === 'nomercy' ? ' · out at 25' : ''}</p></div>`;
   g.hand.forEach(c => seen.add(c.id));
   $('.hand').scrollLeft = scroll;
   $('.opponents').scrollLeft = oppScroll;
@@ -386,7 +450,8 @@ function showStats() {
 function showSettings() {
   open(`<h2>Settings</h2>${identity()}
     <label class="check"><input type="checkbox" data-set="muted" ${prefs.muted ? 'checked' : ''}> Mute sounds</label>
-    <label class="check"><input type="checkbox" data-set="calm" ${prefs.calm ? 'checked' : ''}> Reduce animations</label>`, 'settings');
+    <label class="check"><input type="checkbox" data-set="calm" ${prefs.calm ? 'checked' : ''}> Reduce animations</label>
+    <label class="check"><input type="checkbox" data-set="confirm" ${prefs.confirm ? 'checked' : ''}> Tap twice to play a card</label>`, 'settings');
 }
 function applyPrefs() {
   $('#mute').textContent = prefs.muted ? '🔇' : '🔊';
@@ -443,6 +508,7 @@ const ACTIONS = {
   toLobby: () => { modal.close(); send({ t: 'toLobby' }); },
   result: showResult,
   draw: () => move({ type: 'draw' }),
+  react: d => send({ t: 'react', emoji: d.val }),
   pass: () => move({ type: 'pass' }),
   uno: () => move({ type: 'uno' }),
   catch: () => move({ type: 'catch' }),
@@ -452,7 +518,7 @@ const ACTIONS = {
       return toast(g.turn !== state.you ? "It's not your turn." : "That card doesn't match.");
     }
     // Touch screens: first tap lifts the card, second tap plays it.
-    if (matchMedia('(hover: none)').matches && selected !== id) {
+    if (prefs.confirm && selected !== id) {
       selected = id;
       app.querySelectorAll('.hand .card').forEach(c => c.classList.toggle('sel', c === el));
       return toast('Tap again to play');
