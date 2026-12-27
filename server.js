@@ -14,6 +14,7 @@ const HOST_GRACE = env('HOST_GRACE', 10000);   // before host moves on
 const AWAY_GRACE = env('AWAY_GRACE', 30000);   // before a bot covers a missing player's turn
 const LOBBY_GRACE = env('LOBBY_GRACE', 60000); // before a missing player loses their lobby seat
 const EMPTY_TTL = env('EMPTY_TTL', 180000);    // before a match with no humans is deleted
+const TURN_TIME = env('TURN_TIME', 30000);    // then the server moves for you
 const MAX_ROOMS = 2000;
 
 const AVATARS = ['🦊', '🐼', '🐸', '🐙', '🦁', '🐯', '🐨', '🦄', '🐲', '🦉', '🐧', '🤖'];
@@ -79,7 +80,32 @@ function addBot(room) {
 
 function send(member, msg) { member.socket?.send(msg); }
 
+// One countdown per human turn (and per step of it), kept across reconnects.
+function arm(room) {
+  const s = room.game;
+  const m = s && s.phase !== 'over' && room.members.find(x => x.id === E.current(s).id);
+  const key = m && !m.bot ? `${room.gameId}:${s.turnNo || 0}:${s.phase}` : null;
+  if (key === room.turnKey) return;
+  clearTimeout(room.turnTimer);
+  room.turnKey = key;
+  if (!key) return;
+  room.deadline = Date.now() + TURN_TIME;
+  room.turnTimer = setTimeout(() => timeUp(room, m.id), TURN_TIME);
+}
+
+function timeUp(room, id) {
+  if (rooms.get(room.code) !== room || !room.game) return;
+  // Nobody watching: start a fresh countdown when someone returns.
+  if (!humans(room).some(m => m.socket)) { room.turnKey = null; return; }
+  const s = room.game;
+  let action = { type: 'draw' };
+  if (s.phase === 'drawn' && s.mode === 'classic') action = { type: 'pass' };
+  else if (s.phase !== 'play') action = bots.chooseAction(s, id, 'medium');
+  act(room, id, action);
+}
+
 function broadcast(room) {
+  arm(room);
   const members = room.members.map(m => ({
     id: m.id, name: m.name, avatar: m.avatar, bot: m.bot,
     connected: m.bot || !!m.socket, host: m.id === room.hostId,
@@ -91,12 +117,16 @@ function broadcast(room) {
         code: room.code, mode: room.mode, limit: room.limit, level: room.level,
         hostId: room.hostId, started: !!room.game, members,
       },
-      game: room.game ? { id: room.gameId, ...E.viewFor(room.game, m.id) } : null,
+      game: room.game ? {
+        id: room.gameId, ...E.viewFor(room.game, m.id),
+        turnLeft: room.turnKey ? Math.max(0, room.deadline - Date.now()) : null, turnTime: TURN_TIME,
+      } : null,
     });
   }
 }
 
 function closeRoom(room, reason) {
+  clearTimeout(room.turnTimer);
   clearTimeout(room.botTimer);
   clearTimeout(room.catchTimer);
   clearTimeout(room.emptyTimer);

@@ -92,11 +92,23 @@ function toast(text) {
 }
 
 // ---------- state changes: sounds, effects, stats ----------
+let deadline = 0;
+setInterval(tick, 250);
+function tick() {
+  const box = $('.timer');
+  if (!box) return;
+  const left = Math.max(0, deadline - Date.now());
+  box.style.visibility = deadline ? 'visible' : 'hidden';
+  box.firstElementChild.style.width = `${100 * left / state.game.turnTime}%`;
+  box.lastElementChild.textContent = `${Math.ceil(left / 1000)}s`;
+  box.classList.toggle('low', left < 8000);
+}
 let lastSeq = 0, lastGame = null, wasTurn = false, selected = null, seen = new Set();
 function onState(msg) {
   const g = msg.game;
   const before = state?.game;
   state = msg;
+  deadline = g?.turnLeft != null ? Date.now() + g.turnLeft : 0;
   if (!g) { lastGame = null; if (before) modal.close(); return render(); }
   const fresh = g.id !== lastGame;
   if (fresh) { lastGame = g.id; lastSeq = before ? 0 : g.events.at(-1)?.seq ?? 0; seen = new Set(); wasTurn = false; modal.close(); }
@@ -113,7 +125,12 @@ function onState(msg) {
   }
   if (selected && !g.playable.includes(selected)) selected = null;
   const mine = g.turn === msg.you && g.phase !== 'over';
-  if (mine && !wasTurn) { tone(SOUNDS.turn, 0.12, 'sine'); navigator.vibrate?.(60); }
+  if (mine && !wasTurn) {
+    tone(SOUNDS.turn, 0.12, 'sine');
+    navigator.vibrate?.(60);
+    // Wait for any action banner to clear first.
+    if (!prefs.calm) setTimeout(() => { if (state?.game?.turn === state.you) splash('YOUR TURN!'); }, events.some(e => e.type === 'play') ? 700 : 100);
+  }
   if (!mine) { if (modal.dataset.kind === 'pick') modal.close(); }
   wasTurn = mine;
   const old = positions();
@@ -327,6 +344,9 @@ function renderGame() {
     : !mine ? `${turnName}'s turn` : g.phase === 'roulette' ? 'Your turn: pick a roulette color'
     : g.stack ? `Stack a draw card or take ${g.stack}` : g.phase === 'drawn' ? 'Play the card you drew' + (g.mode === 'classic' ? ' or pass' : '')
     : g.playable.length ? 'Your turn!' : 'No match. Draw a card.';
+  let after = g.players.findIndex(p => p.id === g.turn);
+  do after = (after + g.dir + n) % n; while (g.players[after].out);
+  const next = g.phase === 'over' ? null : g.players[after];
   const scroll = $('.hand')?.scrollLeft ?? 0;
   const oppScroll = $('.opponents')?.scrollLeft ?? 0;
   const canUno = !me.out && !g.saidUno && g.phase !== 'over' && (g.hand.length === 1 || (g.hand.length === 2 && mine));
@@ -338,11 +358,14 @@ function renderGame() {
     const m = member(p.id);
     return `<div class="opp ${p.id === g.turn ? 'turn' : ''} ${p.out ? 'out' : ''}" data-p="${p.id}">
       <span class="avatar">${m?.avatar ?? '👋'}</span><div class="name">${esc(p.name)}</div>
+      ${p.id === next?.id ? '<span class="next">NEXT</span>' : ''}
       <div class="count">${p.out ? 'OUT' : `🂠 ${p.count}`}${p.saidUno && p.count === 1 ? ' · last!' : ''}</div>
       ${m && !m.connected ? '<div class="dim">offline</div>' : ''}
       ${room.hostId === you && m && !m.bot && g.phase !== 'over' ? `<button class="icon danger" data-act="kick" data-id="${p.id}" aria-label="Kick">✕</button>` : ''}</div>`;
   }).join('')}</div>
   <div class="status ${mine ? 'mine' : ''}" aria-live="polite">${esc(status)}</div>
+  <div class="timer"><span></span><small></small></div>
+  <div class="upnext">${next ? `Next: ${next.id === you ? 'you' : esc(next.name)}` : ''}</div>
   <div class="mid"><div class="table">
     <button class="card back deck" data-act="draw" aria-label="Draw pile" ${mine && g.phase === 'play' ? '' : 'disabled'}><b class="small">DRAW</b></button>
     ${cardHTML(g.top, 'pile' + (changedTop ? ' pop' : ''))}
@@ -372,6 +395,7 @@ function renderGame() {
   }).join('')}</div>
   <p class="dim" style="text-align:center">${g.hand.length} card${g.hand.length === 1 ? '' : 's'} in your hand${g.mode === 'nomercy' ? ' · out at 25' : ''}</p></div>`;
   g.hand.forEach(c => seen.add(c.id));
+  tick();
   $('.hand').scrollLeft = scroll;
   $('.opponents').scrollLeft = oppScroll;
   const active = $('.opp.turn');
@@ -427,6 +451,7 @@ function showJoin(code = '') {
 
 const RULES = `<h2>Rules</h2>
 <p><b>To play:</b> drag a card up from your hand and let go.</p>
+<p><b>Turns:</b> you have 30 seconds. If time runs out, the game draws or passes for you.</p>
 <p><b>Goal:</b> empty your hand first. Match the top card by color, number or symbol, or play a wild. Press LAST CARD! when you play down to one card; if someone presses Catch before the next player moves, you draw 2.</p>
 <h3>Classic (108 cards)</h3><ul>
 <li>Skip, Reverse (acts as Skip with 2 players), +2, Wild, Wild +4.</li>

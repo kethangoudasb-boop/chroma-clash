@@ -174,3 +174,13 @@ button:active:not(:disabled):not(.card) { transform: scale(.94); }
 #fx .ghost { position: fixed; --w: 82px; z-index: 25; transition: scale .15s, box-shadow .15s; scale: 1.08; }
 #fx .ghost.armed { scale: 1.25; box-shadow: 0 0 0 4px #fff, 0 0 36px var(--yellow); }
 #fx .ghost.no { filter: none; }
+
+/* turns */
+.status.mine { font-size: 1.35rem; }
+.timer { position: relative; height: 8px; width: min(100%, 320px); margin: 0 auto 1.1rem; background: var(--line); border-radius: 9px; }
+.timer span { display: block; height: 100%; background: var(--green); border-radius: 9px; transition: width .25s linear; }
+.timer small { position: absolute; top: 9px; left: 0; right: 0; text-align: center; font-size: .7rem; color: var(--dim); }
+.timer.low span { background: var(--red); }
+.upnext { text-align: center; font-size: .85rem; color: var(--dim); min-height: 1.2em; }
+.opp { position: relative; }
+.next { position: absolute; top: 2px; right: 3px; font-size: .58rem; font-weight: 800; background: var(--blue); border-radius: 6px; padding: 1px 4px; }
