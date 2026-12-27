@@ -105,6 +105,24 @@ function timeUp(room, id) {
   act(room, id, action);
 }
 
+// Bots chime in, but not so often that it gets annoying.
+function chatter(room) {
+  const s = room.game;
+  if (!s) return;
+  if (room.talkGame !== room.gameId) { room.talkGame = room.gameId; room.talkSeq = 0; room.talkAt = 0; }
+  const events = s.events.filter(e => e.seq > room.talkSeq);
+  if (!events.length) return;
+  room.talkSeq = events.at(-1).seq;
+  if (Date.now() - room.talkAt < 5000 && s.phase !== 'over') return;
+  const line = bots.banter(events, room.members.filter(m => m.bot).map(m => m.id));
+  if (!line) return;
+  room.talkAt = Date.now();
+  setTimeout(() => {
+    if (rooms.get(room.code) !== room) return;
+    for (const m of humans(room)) send(m, { t: 'react', id: line[0], emoji: line[1], say: true });
+  }, 700);
+}
+
 function broadcast(room) {
   arm(room);
   const members = room.members.map(m => ({
@@ -124,6 +142,7 @@ function broadcast(room) {
       } : null,
     });
   }
+  chatter(room);
 }
 
 function closeRoom(room, reason) {
