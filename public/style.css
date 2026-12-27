@@ -184,3 +184,11 @@ button:active:not(:disabled):not(.card) { transform: scale(.94); }
 .upnext { text-align: center; font-size: .85rem; color: var(--dim); min-height: 1.2em; }
 .opp { position: relative; }
 .next { position: absolute; top: 2px; right: 3px; font-size: .58rem; font-weight: 800; background: var(--blue); border-radius: 6px; padding: 1px 4px; }
+
+/* quick chat */
+.chat { display: flex; flex-wrap: wrap; justify-content: center; gap: .35rem; margin: .4rem 0; animation: rise .2s ease; }
+.chat.shut { display: none; }
+.chat button { padding: .45rem .75rem; border-radius: 99px; font-size: .9rem; }
+.reacts { align-items: center; flex-wrap: wrap; }
+.reacts .chatbtn { font-size: .85rem; border: 1px solid var(--line); background: var(--panel); border-radius: 99px; padding: .4rem .7rem; }
+.bubble.say { font-size: 1.1rem; font-weight: 800; white-space: nowrap; background: #fff; color: #1a1330; border-radius: 16px; padding: .4rem .8rem; box-shadow: 0 6px 18px #0009; animation-duration: 2.2s; }

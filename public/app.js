@@ -202,18 +202,21 @@ function effects(events, you) {
     }
   }
 }
+const PHRASES = ['HI 👋', 'GG', 'Nice!', 'Oops!', 'Hurry up!', 'No mercy!', 'Sorry!', 'Bye!'];
+let chatOpen = false;
+const chatPanel = () => `<div class="chat ${chatOpen ? '' : 'shut'}">${PHRASES.map(t => `<button data-act="react" data-val="${t}">${t}</button>`).join('')}</div>`;
 function bubble(id, emoji) {
-  const at = id === state?.you ? $('.hand') : $(`[data-p="${CSS.escape(id)}"]`);
+  const at = (id === state?.you && $('.hand')) || $(`[data-p="${CSS.escape(id)}"]`);
   if (!at) return;
   const box = at.getBoundingClientRect();
   const el = document.createElement('div');
-  el.className = 'bubble';
+  el.className = PHRASES.includes(emoji) ? 'bubble say' : 'bubble';
   el.textContent = emoji;
-  el.style.left = `${box.left + box.width / 2}px`;
-  el.style.top = `${box.top + (id === state.you ? 0 : box.height / 2)}px`;
+  el.style.left = `${Math.min(innerWidth - 60, Math.max(60, box.left + box.width / 2))}px`;
+  el.style.top = `${box.top + (id === state.you && state.game ? 0 : box.height / 2)}px`;
   $('#fx').append(el);
   tone([700, 900]);
-  setTimeout(() => el.remove(), 1600);
+  setTimeout(() => el.remove(), PHRASES.includes(emoji) ? 2200 : 1600);
 }
 
 function record(g, you) {
@@ -297,7 +300,7 @@ function renderLobby() {
   const { room, you } = state;
   const host = room.hostId === you;
   const hostName = room.members.find(m => m.host)?.name ?? '';
-  const seats = room.members.map(m => `<div class="seat"><span class="avatar">${m.avatar}</span>
+  const seats = room.members.map(m => `<div class="seat" data-p="${m.id}"><span class="avatar">${m.avatar}</span>
     <span class="name">${esc(m.name)}${m.id === you ? ' (you)' : ''}${m.host ? ' 👑' : ''}</span>
     <span class="dim">${m.connected ? '' : 'offline'}</span>
     ${host && m.id !== you ? `<button class="icon danger" data-act="kick" data-id="${m.id}" aria-label="Kick ${esc(m.name)}">✕</button>` : ''}</div>`).join('')
@@ -317,6 +320,7 @@ function renderLobby() {
     <section class="panel stack">
       <div class="row"><h2 class="grow">Players</h2><span class="pill">${room.members.length}/${room.limit}</span></div>
       ${seats}
+      <button data-act="chat">💬 Chat</button>${chatPanel()}
       ${host ? `<button data-act="addBot" ${room.members.length >= room.limit ? 'disabled' : ''}>+ Add bot</button>
         <label class="check"><input type="checkbox" id="fill" ${fill ? 'checked' : ''}> Fill empty seats with bots at start</label>
         <button class="primary" data-act="start">Start game</button>
@@ -379,7 +383,8 @@ function renderGame() {
   </div>
   <div class="feed">${g.events.slice(-3).map(e => `<div>${esc(e.text)}</div>`).join('')}</div>
   </div>
-  <div class="reacts">${['😂', '😱', '😈', '👏', '😭', '🔥'].map(e => `<button data-act="react" data-val="${e}" aria-label="React ${e}">${e}</button>`).join('')}</div>
+  ${chatPanel()}
+  <div class="reacts"><button class="chatbtn" data-act="chat">💬 Chat</button>${['😂', '😱', '😈', '👏', '😭', '🔥'].map(e => `<button data-act="react" data-val="${e}" aria-label="React ${e}">${e}</button>`).join('')}</div>
   <div class="actions">
     ${g.phase === 'drawn' && mine && g.mode === 'classic' ? '<button data-act="pass">Pass</button>' : ''}
     <button class="uno ${canUno ? 'ready' : ''}" data-act="uno" ${canUno ? '' : 'disabled'}>LAST CARD!</button>
@@ -587,7 +592,15 @@ const ACTIONS = {
   toLobby: () => { modal.close(); send({ t: 'toLobby' }); },
   result: showResult,
   draw: () => move({ type: 'draw' }),
-  react: d => send({ t: 'react', emoji: d.val }),
+  chat: () => {
+    chatOpen = !chatOpen;
+    $('.chat')?.classList.toggle('shut', !chatOpen);
+  },
+  react: d => {
+    send({ t: 'react', emoji: d.val });
+    chatOpen = false;
+    $('.chat')?.classList.add('shut');
+  },
   pass: () => move({ type: 'pass' }),
   uno: () => move({ type: 'uno' }),
   catch: () => move({ type: 'catch' }),

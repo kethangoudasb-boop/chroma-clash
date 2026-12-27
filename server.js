@@ -20,7 +20,8 @@ const MAX_ROOMS = 2000;
 const AVATARS = ['🦊', '🐼', '🐸', '🐙', '🦁', '🐯', '🐨', '🦄', '🐲', '🦉', '🐧', '🤖'];
 const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dash', 'Echo', 'Fizz', 'Gizmo', 'Hex', 'Iris', 'Juno'];
 const LEVELS = ['easy', 'medium', 'hard'];
-const REACTIONS = ['😂', '😱', '😈', '👏', '😭', '🔥'];
+const REACTIONS = ['😂', '😱', '😈', '👏', '😭', '🔥',
+  'HI 👋', 'GG', 'Nice!', 'Oops!', 'Hurry up!', 'No mercy!', 'Sorry!', 'Bye!'];
 
 const rooms = new Map();    // code -> room
 const sessions = new Map(); // secret token -> { code, id }
