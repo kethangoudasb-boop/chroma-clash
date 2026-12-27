@@ -9,7 +9,7 @@ const SHAPE = { red: '●', yellow: '▲', green: '■', blue: '◆', wild: '★
 // ---------- storage (safe when blocked) ----------
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('cc_' + k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem('cc_' + k, JSON.stringify(v)); } catch { /* private mode */ } };
-const prefs = load('prefs', { name: '', avatar: AVATARS[0], muted: false, calm: false, level: 'medium', confirm: false });
+const prefs = load('prefs', { name: '', avatar: AVATARS[0], muted: false, calm: false, level: 'medium' });
 let token = load('token', null);
 if (!token) {
   token = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -314,6 +314,7 @@ function chips(key, options, value, enabled, act) {
 }
 
 function renderGame() {
+  endDrag();
   const { game: g, room, you } = state;
   const n = g.players.length;
   const at = Math.max(0, g.players.findIndex(p => p.id === you));
@@ -425,6 +426,7 @@ function showJoin(code = '') {
 }
 
 const RULES = `<h2>Rules</h2>
+<p><b>To play:</b> drag a card up from your hand and let go.</p>
 <p><b>Goal:</b> empty your hand first. Match the top card by color, number or symbol, or play a wild. Press LAST CARD! when you play down to one card; if someone presses Catch before the next player moves, you draw 2.</p>
 <h3>Classic (108 cards)</h3><ul>
 <li>Skip, Reverse (acts as Skip with 2 players), +2, Wild, Wild +4.</li>
@@ -450,13 +452,65 @@ function showStats() {
 function showSettings() {
   open(`<h2>Settings</h2>${identity()}
     <label class="check"><input type="checkbox" data-set="muted" ${prefs.muted ? 'checked' : ''}> Mute sounds</label>
-    <label class="check"><input type="checkbox" data-set="calm" ${prefs.calm ? 'checked' : ''}> Reduce animations</label>
-    <label class="check"><input type="checkbox" data-set="confirm" ${prefs.confirm ? 'checked' : ''}> Tap twice to play a card</label>`, 'settings');
+    <label class="check"><input type="checkbox" data-set="calm" ${prefs.calm ? 'checked' : ''}> Reduce animations</label>`, 'settings');
 }
 function applyPrefs() {
   $('#mute').textContent = prefs.muted ? '🔇' : '🔊';
   document.body.classList.toggle('calm', prefs.calm);
 }
+
+// ---------- playing: drag a card up and let go ----------
+function playCard(id) {
+  const g = state.game;
+  if (!g?.playable.includes(id)) return toast(g?.turn !== state.you ? "It's not your turn." : "That card doesn't match.");
+  const card = g.hand.find(c => c.id === id);
+  const action = { type: 'play', cardId: id };
+  if (card.color === 'wild' && card.value !== 'roulette') pickColor('Choose a color', color => move({ ...action, color }));
+  else if (g.mode === 'nomercy' && card.value === '7' && g.hand.length > 1) pickTarget(target => move({ ...action, target }));
+  else move(action);
+}
+
+const PULL = 70; // how far up, in pixels, counts as playing the card
+let drag = null;
+function endDrag() {
+  if (!drag) return;
+  drag.ghost?.remove();
+  drag.el.style.opacity = '';
+  drag = null;
+}
+app.addEventListener('pointerdown', e => {
+  const el = e.target.closest('.hand .card');
+  if (!el || e.button !== 0) return;
+  endDrag();
+  drag = { el, id: Number(el.dataset.id), pointer: e.pointerId, x: e.clientX, y: e.clientY, ghost: null };
+});
+window.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.pointer) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.ghost) {
+    if (-dy < 10 || -dy < Math.abs(dx) * 0.6) return; // sideways is scrolling
+    const box = drag.el.getBoundingClientRect();
+    const ghost = drag.el.cloneNode(true);
+    ghost.classList.add('ghost');
+    ghost.removeAttribute('data-act');
+    ghost.style.left = `${box.left}px`;
+    ghost.style.top = `${box.top}px`;
+    $('#fx').append(ghost);
+    drag.ghost = ghost;
+    drag.el.style.opacity = '.25';
+  }
+  drag.ghost.style.translate = `${dx}px ${dy}px`;
+  drag.ghost.classList.toggle('armed', -dy >= PULL);
+});
+window.addEventListener('pointerup', e => {
+  if (!drag || e.pointerId !== drag.pointer) return;
+  const { id, ghost, y } = drag;
+  const pulled = ghost && y - e.clientY >= PULL;
+  endDrag();
+  if (pulled) playCard(id);
+});
+window.addEventListener('pointercancel', endDrag);
+app.addEventListener('dragstart', e => e.preventDefault());
 
 // ---------- events ----------
 const confirmBox = (text, act) => open(`<h2>${text}</h2><button class="primary" data-act="${act}">Yes</button>`);
@@ -512,23 +566,11 @@ const ACTIONS = {
   pass: () => move({ type: 'pass' }),
   uno: () => move({ type: 'uno' }),
   catch: () => move({ type: 'catch' }),
-  card: (d, el) => {
-    const g = state.game, id = Number(d.id);
-    if (!g.playable.includes(id)) {
-      return toast(g.turn !== state.you ? "It's not your turn." : "That card doesn't match.");
-    }
-    // Touch screens: first tap lifts the card, second tap plays it.
-    if (prefs.confirm && selected !== id) {
-      selected = id;
-      app.querySelectorAll('.hand .card').forEach(c => c.classList.toggle('sel', c === el));
-      return toast('Tap again to play');
-    }
-    const card = g.hand.find(c => c.id === id);
-    const action = { type: 'play', cardId: id };
-    selected = null;
-    if (card.color === 'wild' && card.value !== 'roulette') pickColor('Choose a color', color => move({ ...action, color }));
-    else if (g.mode === 'nomercy' && card.value === '7' && g.hand.length > 1) pickTarget(target => move({ ...action, target }));
-    else move(action);
+  // Pointers drag (see below). A keyboard "click" has detail 0 and plays directly.
+  card: (d, el, e) => {
+    const id = Number(d.id);
+    if (e.detail === 0) return playCard(id);
+    if (state.game.playable.includes(id)) toast('Drag the card up to play it');
   },
   color: d => { modal.close(); picked?.(d.val); },
   target: d => { modal.close(); picked?.(d.val); },
@@ -536,7 +578,7 @@ const ACTIONS = {
 
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
-  if (el && !el.disabled) ACTIONS[el.dataset.act]?.(el.dataset, el);
+  if (el && !el.disabled) ACTIONS[el.dataset.act]?.(el.dataset, el, e);
 });
 document.addEventListener('change', e => {
   const key = e.target.dataset.set;
