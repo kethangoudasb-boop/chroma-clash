@@ -192,3 +192,6 @@ button:active:not(:disabled):not(.card) { transform: scale(.94); }
 .reacts { align-items: center; flex-wrap: wrap; }
 .reacts .chatbtn { font-size: .85rem; border: 1px solid var(--line); background: var(--panel); border-radius: 99px; padding: .4rem .7rem; }
 .bubble.say { font-size: 1.1rem; font-weight: 800; white-space: nowrap; background: #fff; color: #1a1330; border-radius: 16px; padding: .4rem .8rem; box-shadow: 0 6px 18px #0009; animation-duration: 2.2s; }
+.reacts { flex-wrap: nowrap; gap: .1rem; }
+.reacts button { font-size: 1.3rem; padding: .25rem; }
+.reacts .chatbtn { font-size: .8rem; white-space: nowrap; margin-right: .2rem; }
