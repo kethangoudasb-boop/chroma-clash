@@ -195,3 +195,5 @@ button:active:not(:disabled):not(.card) { transform: scale(.94); }
 .reacts { flex-wrap: nowrap; gap: .1rem; }
 .reacts button { font-size: 1.3rem; padding: .25rem; }
 .reacts .chatbtn { font-size: .8rem; white-space: nowrap; margin-right: .2rem; }
+
+.bubble.say { white-space: normal; width: max-content; max-width: min(70vw, 240px); text-align: center; overflow-wrap: anywhere; animation-duration: 2.6s; }

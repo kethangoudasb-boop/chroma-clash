@@ -78,7 +78,7 @@ function onMessage(msg) {
   } else if (msg.t === 'state') onState(msg);
   else if (msg.t === 'left') { state = null; modal.close(); toast(msg.reason); render(); }
   else if (msg.t === 'error') toast(msg.message);
-  else if (msg.t === 'react') bubble(msg.id, msg.emoji);
+  else if (msg.t === 'react') bubble(msg.id, msg.emoji, msg.say);
   else if (msg.t === 'replaced') replaced = true;
 }
 
@@ -204,19 +204,20 @@ function effects(events, you) {
 }
 const PHRASES = ['HI 👋', 'GG', 'Nice!', 'Oops!', 'Hurry up!', 'No mercy!', 'Sorry!', 'Bye!'];
 let chatOpen = false;
-const chatPanel = () => `<div class="chat ${chatOpen ? '' : 'shut'}">${PHRASES.map(t => `<button data-act="react" data-val="${t}">${t}</button>`).join('')}</div>`;
-function bubble(id, emoji) {
+const chatPanel = () => `<div class="chat ${chatOpen ? '' : 'shut'}">${PHRASES.map(t => `<button data-act="react" data-val="${t}">${t}</button>`).join('')}<button class="primary" data-act="typeMsg">✏️ Type message</button></div>`;
+function bubble(id, emoji, typed) {
+  const say = typed || PHRASES.includes(emoji);
   const at = (id === state?.you && $('.hand')) || $(`[data-p="${CSS.escape(id)}"]`);
   if (!at) return;
   const box = at.getBoundingClientRect();
   const el = document.createElement('div');
-  el.className = PHRASES.includes(emoji) ? 'bubble say' : 'bubble';
+  el.className = say ? 'bubble say' : 'bubble';
   el.textContent = emoji;
   el.style.left = `${Math.min(innerWidth - 60, Math.max(60, box.left + box.width / 2))}px`;
   el.style.top = `${box.top + (id === state.you && state.game ? 0 : box.height / 2)}px`;
   $('#fx').append(el);
   tone([700, 900]);
-  setTimeout(() => el.remove(), PHRASES.includes(emoji) ? 2200 : 1600);
+  setTimeout(() => el.remove(), say ? 2600 : 1600);
 }
 
 function record(g, you) {
@@ -596,6 +597,19 @@ const ACTIONS = {
     chatOpen = !chatOpen;
     $('.chat')?.classList.toggle('shut', !chatOpen);
   },
+  typeMsg: () => {
+    chatOpen = false;
+    $('.chat')?.classList.add('shut');
+    open(`<h2>Send a message</h2><input id="msg" maxlength="40" placeholder="Type here…" autocomplete="off" enterkeyhint="send">
+      <button class="primary" data-act="sendMsg">Send</button>`, 'chat');
+    $('#msg').focus();
+  },
+  sendMsg: () => {
+    const text = $('#msg').value.trim();
+    if (!text) return;
+    send({ t: 'say', text });
+    modal.close();
+  },
   react: d => {
     send({ t: 'react', emoji: d.val });
     chatOpen = false;
@@ -624,6 +638,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.id === 'code') ACTIONS.join();
+  if (e.key === 'Enter' && e.target.id === 'msg') { e.preventDefault(); ACTIONS.sendMsg(); }
 });
 $('#mute').onclick = () => { prefs.muted = !prefs.muted; save('prefs', prefs); applyPrefs(); };
 

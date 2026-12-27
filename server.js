@@ -289,6 +289,13 @@ function handle(socket, msg) {
   const host = () => { if (me.id !== room.hostId) fail('Only the host can do that.'); };
   const lobby = () => { if (room.game) fail('The match has already started.'); };
 
+  if (msg.t === 'say') {
+    const text = String(msg.text ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 40);
+    if (!text) return;
+    if (Date.now() - (me.lastReact || 0) < 1200) fail('Slow down a little.');
+    me.lastReact = Date.now();
+    return humans(room).forEach(m => send(m, { t: 'react', id: me.id, emoji: text, say: true }));
+  }
   if (msg.t === 'react') {
     if (!REACTIONS.includes(msg.emoji) || Date.now() - (me.lastReact || 0) < 1200) return;
     me.lastReact = Date.now();
